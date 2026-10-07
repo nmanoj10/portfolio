@@ -1,0 +1,33 @@
+# Dependencies (Vercel installs these itself)
+node_modules
+
+# Build output (Vercel runs `npm run build`)
+dist
+dist-ssr
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local env files (add secrets in Vercel dashboard instead)
+.env
+.env.*
+*.local
+
+# Editor / OS files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Misc
+.vercel
