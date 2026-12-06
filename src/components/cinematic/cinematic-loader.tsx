@@ -87,60 +87,88 @@ export function CinematicLoader({ onComplete, finished = false }: CinematicLoade
       const el = resolveElements();
       el.stage.classList.remove("animation-complete");
 
-      // Split the heading into words + characters. Each word is a `.loader-word`
-      // block (see cinematic.css), so *Crafting / Digital / Experiences* always
-      // stack as three centered lines — even before/without any animation
-      // (e.g. prefers-reduced-motion).
-      const split = new SplitType(el.heading, {
-        types: "words,chars",
-        wordClass: "loader-word",
-        charClass: "char loader-char",
-      });
-      splitRef.current = split;
-
       // ---- Accessibility: skip the whole sequence, show the hero. ----
       if (prefersReduced) {
         showFinalState(el);
         onCompleteRef.current();
-        return;
+        // Return cleanup for reduced motion case
+        return () => {
+          splitRef.current?.revert();
+          splitRef.current = null;
+        };
       }
 
-      // Reusable, modular timelines (see lib/animations/*).
-      const loaderTl = buildLoaderTimeline(el, split);
-      const introTl = buildIntroTimeline(el);
-      const heroTl = buildHeroRevealTimeline(el);
+      // Defer heavy initialization (SplitType, timeline building) until after paint
+      // This significantly reduces TBT by not blocking the main thread on mount
+      let cleanupFn: (() => void) | null = null;
 
-      // Ambient life — infinite tweens on the GSAP ticker (GPU-composited).
-      const drift = gsap.to(el.glow, {
-        x: 48,
-        y: 16,
-        duration: 7,
-        ease: "sine.inOut",
-        yoyo: true,
-        repeat: -1,
-      });
-      const noiseBreath = gsap.to(el.noise, {
-        opacity: 0.07,
-        duration: 3.2,
-        ease: "sine.inOut",
-        yoyo: true,
-        repeat: -1,
-      });
+      const initAnimation = () => {
+        // Split the heading into words + characters. Each word is a `.loader-word`
+        // block (see cinematic.css), so *Crafting / Digital / Experiences* always
+        // stack as three centered lines — even before/without any animation
+        // (e.g. prefers-reduced-motion).
+        const split = new SplitType(el.heading, {
+          types: "words,chars",
+          wordClass: "loader-word",
+          charClass: "char loader-char",
+        });
+        splitRef.current = split;
 
-      // ---- Choreography: loader → intro (the morph) → hero reveal. ----
-      loaderTl.eventCallback("onComplete", () => introTl.play());
-      introTl.eventCallback("onComplete", () => {
-        heroTl.play();
-        onCompleteRef.current();
-      });
-      loaderTl.play(0);
+        // Reusable, modular timelines (see lib/animations/*).
+        const loaderTl = buildLoaderTimeline(el, split);
+        const introTl = buildIntroTimeline(el);
+        const heroTl = buildHeroRevealTimeline(el);
 
-      // Cleanup (also covers React StrictMode double-mount).
+        // Ambient life — infinite tweens on the GSAP ticker (GPU-composited).
+        const drift = gsap.to(el.glow, {
+          x: 48,
+          y: 16,
+          duration: 7,
+          ease: "sine.inOut",
+          yoyo: true,
+          repeat: -1,
+        });
+        const noiseBreath = gsap.to(el.noise, {
+          opacity: 0.07,
+          duration: 3.2,
+          ease: "sine.inOut",
+          yoyo: true,
+          repeat: -1,
+        });
+
+        // ---- Choreography: loader → intro (the morph) → hero reveal. ----
+        loaderTl.eventCallback("onComplete", () => introTl.play());
+        introTl.eventCallback("onComplete", () => {
+          heroTl.play();
+          onCompleteRef.current();
+        });
+        loaderTl.play(0);
+
+        // Store cleanup for later
+        cleanupFn = () => {
+          drift.kill();
+          noiseBreath.kill();
+          splitRef.current?.revert();
+          splitRef.current = null;
+        };
+      };
+
+      // Use requestIdleCallback (or setTimeout fallback) to defer until browser is idle
+      if ("requestIdleCallback" in window) {
+        (window as any).requestIdleCallback(initAnimation, { timeout: 2000 });
+      } else {
+        setTimeout(initAnimation, 0);
+      }
+
+      // Return cleanup function
       return () => {
-        drift.kill();
-        noiseBreath.kill();
-        splitRef.current?.revert();
-        splitRef.current = null;
+        if (cleanupFn) {
+          cleanupFn();
+        } else {
+          // If initAnimation hasn't run yet, revert split
+          splitRef.current?.revert();
+          splitRef.current = null;
+        }
       };
     },
     { scope: stageRef },

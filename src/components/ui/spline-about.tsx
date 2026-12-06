@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef, useState } from "react";
 import { SplineScene } from "@/components/ui/splite";
 import { Card } from "@/components/ui/card";
 import { Spotlight } from "@/components/ui/spotlight";
@@ -8,10 +9,34 @@ import { Spotlight } from "@/components/ui/spotlight";
  * AboutSection — Spline-powered about page, rendered directly below the
  * cinematic loader/hero. Two-column on desktop (copy left, 3D scene right),
  * stacked on mobile. The spotlight glow tracks the mouse over the card.
+ * 
+ * The 3D scene is lazy-loaded via IntersectionObserver — only loads when
+ * the section is near the viewport, significantly reducing initial TBT.
  */
 export function SplineAboutSection() {
+  const [showSpline, setShowSpline] = useState(false);
+  const sectionRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const section = sectionRef.current;
+    if (!section) return;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setShowSpline(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "200px" } // Start loading 200px before entering viewport
+    );
+
+    observer.observe(section);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <section className="relative w-full bg-background">
+    <section ref={sectionRef} className="relative w-full bg-background">
       <Card className="relative w-full overflow-hidden rounded-none border-x-0 border-t-0 bg-black/[0.96]">
         <Spotlight className="-top-40 left-0 md:left-60 md:-top-20" />
 
@@ -40,12 +65,14 @@ export function SplineAboutSection() {
             </p>
           </div>
 
-          {/* Right — interactive 3D scene */}
+          {/* Right — interactive 3D scene (lazy-loaded) */}
           <div className="relative h-[320px] flex-1 sm:h-[420px] md:h-auto">
-            <SplineScene
-              scene="https://prod.spline.design/kZDDjO5HuC9GJUM2/scene.splinecode"
-              className="h-full w-full"
-            />
+            {showSpline && (
+              <SplineScene
+                scene="https://prod.spline.design/kZDDjO5HuC9GJUM2/scene.splinecode"
+                className="h-full w-full"
+              />
+            )}
           </div>
         </div>
       </Card>

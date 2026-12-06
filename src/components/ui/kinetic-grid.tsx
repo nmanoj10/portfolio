@@ -28,11 +28,12 @@ interface HoverWord {
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const CELL_SIZE = 55; // Desktop-ish size. Will dictate cols/rows
+const CELL_SIZE = 65; // Increased from 55 - fewer cells = less work per frame
 const INFLUENCE_RADIUS = 260;
 const MAX_WARP = 24;
-const DOT_SPACING = 28;
+const DOT_SPACING = 32; // Increased from 28 - fewer background dots
 const LERP_SPEED = 0.08;
+const TARGET_FPS = 30; // Reduced from 60fps - major TBT savings
 
 const LINE_BASE = { r: 255, g: 255, b: 255, a: 0.13 };
 const NODE_BASE_RADIUS = 1.8;
@@ -373,6 +374,9 @@ export default function KineticGrid({
 
   // ── Animation loop ──────────────────────────────────────────────────────────
 
+  const lastFrameRef = useRef<number>(0);
+  const frameInterval = 1000 / TARGET_FPS;
+
   const animate = useCallback(
     (now: number) => {
       const m = mouseRef.current;
@@ -381,7 +385,11 @@ export default function KineticGrid({
       m.x = lerpN(m.x, t.x, LERP_SPEED);
       m.y = lerpN(m.y, t.y, LERP_SPEED);
 
-      draw(now);
+      // Throttle to TARGET_FPS
+      if (now - lastFrameRef.current >= frameInterval) {
+        lastFrameRef.current = now;
+        draw(now);
+      }
       rafRef.current = requestAnimationFrame(animate);
     },
     [draw],
@@ -437,7 +445,16 @@ export default function KineticGrid({
 
     window.addEventListener("mousemove", onMouseMove);
     window.addEventListener("click", onClick);
-    rafRef.current = requestAnimationFrame(animate);
+
+    // Defer animation start until after initial paint (reduces TBT)
+    const startAnimation = () => {
+      rafRef.current = requestAnimationFrame(animate);
+    };
+    if ("requestIdleCallback" in window) {
+      (window as any).requestIdleCallback(startAnimation, { timeout: 2000 });
+    } else {
+      setTimeout(startAnimation, 0);
+    }
 
     return () => {
       window.removeEventListener("resize", setSize);
